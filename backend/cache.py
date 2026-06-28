@@ -25,6 +25,13 @@ class _Node:
 
 class ConsistentHashCache:
     def __init__(self, num_nodes: int = 3, vnodes: int = 150, ttl: int = 300):
+        if num_nodes <= 0:
+            raise ValueError(f"num_nodes must be positive, got {num_nodes}")
+        if vnodes <= 0:
+            raise ValueError(f"vnodes must be positive, got {vnodes}")
+        if ttl < 0:
+            raise ValueError(f"ttl must be non-negative, got {ttl}")
+        self._vnodes = vnodes
         self._ttl = ttl
         self._ring: dict[int, str] = {}
         self._sorted_keys: list[int] = []
@@ -43,7 +50,7 @@ class ConsistentHashCache:
 
     def _add_node(self, node_id: str):
         self._nodes[node_id] = _Node(node_id)
-        for i in range(150):  # 150 virtual nodes per physical node
+        for i in range(self._vnodes):
             vkey = self._hash(f"{node_id}#vn{i}")
             self._ring[vkey] = node_id
             bisect.insort(self._sorted_keys, vkey)
@@ -70,9 +77,10 @@ class ConsistentHashCache:
             return entry[0]
 
     def set(self, key: str, value: Any, ttl: Optional[int] = None):
+        effective_ttl = self._ttl if ttl is None else max(0, ttl)
         with self._lock:
             node = self._nodes[self._get_node_id(key)]
-            node.store[key] = (value, time.time() + (ttl or self._ttl))
+            node.store[key] = (value, time.time() + effective_ttl)
 
     def delete(self, key: str):
         with self._lock:
