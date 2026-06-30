@@ -28,6 +28,10 @@ class BatchWriter:
         batch_size: int = 50,
         flush_interval: float = 10.0,
     ):
+        if batch_size <= 0:
+            raise ValueError(f"batch_size must be positive, got {batch_size}")
+        if flush_interval <= 0:
+            raise ValueError(f"flush_interval must be positive, got {flush_interval}")
         self._buffer: dict[str, int] = defaultdict(int)
         self._lock = threading.Lock()
         self._flush_fn = flush_fn
@@ -38,14 +42,18 @@ class BatchWriter:
         self._total_buffered = 0
         self._total_db_writes = 0
         self._flush_count = 0
+        self._flush_errors = 0
 
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._loop, daemon=True, name="batch-flusher")
         self._thread.start()
 
     def add(self, query: str):
+        normalized = query.strip() if isinstance(query, str) else ""
+        if not normalized:
+            return
         with self._lock:
-            self._buffer[query] += 1
+            self._buffer[normalized] += 1
             self._total_buffered += 1
             if len(self._buffer) >= self._batch_size:
                 self._flush_locked()
@@ -55,14 +63,20 @@ class BatchWriter:
             return
         snapshot = dict(self._buffer)
         self._buffer.clear()
-        self._flush_count += 1
-        self._total_db_writes += len(snapshot)
         # Release lock before calling DB (may block)
         self._lock.release()
         try:
             self._flush_fn(snapshot)
-        finally:
+        except Exception:
             self._lock.acquire()
+            self._flush_errors += 1
+            for q, cnt in snapshot.items():
+                self._buffer[q] += cnt
+            raise
+        else:
+            self._lock.acquire()
+            self._flush_count += 1
+            self._total_db_writes += len(snapshot)
 
     def flush(self):
         with self._lock:
@@ -71,10 +85,16 @@ class BatchWriter:
     def _loop(self):
         while not self._stop.wait(self._flush_interval):
             with self._lock:
-                self._flush_locked()
+                try:
+                    self._flush_locked()
+                except Exception:
+                    # Keep the background flusher alive across transient DB errors
+                    pass
 
     def stop(self):
         self._stop.set()
+        if self._thread.is_alive():
+            self._thread.join(timeout=2.0)
         self.flush()
 
     def stats(self) -> dict:
