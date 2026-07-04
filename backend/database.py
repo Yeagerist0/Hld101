@@ -45,10 +45,16 @@ def get_query_count() -> int:
     return get_conn().execute("SELECT COUNT(*) as c FROM queries").fetchone()["c"]
 
 
+def _escape_like(prefix: str) -> str:
+    return prefix.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
 def get_suggestions_basic(prefix: str, limit: int = 10) -> list[dict]:
+    safe_limit = max(1, min(int(limit), 100))
+    escaped = _escape_like(prefix)
     rows = get_conn().execute(
-        "SELECT query, count FROM queries WHERE query LIKE ? ORDER BY count DESC LIMIT ?",
-        (f"{prefix}%", limit),
+        "SELECT query, count FROM queries WHERE query LIKE ? ESCAPE '\\' ORDER BY count DESC LIMIT ?",
+        (f"{escaped}%", safe_limit),
     ).fetchall()
     return [dict(r) for r in rows]
 
@@ -68,9 +74,11 @@ def get_suggestions_trending(prefix: str, limit: int = 10) -> list[dict]:
     HALF_LIFE = 6 * 3600
     cutoff = now - 86400  # 24-hour window
 
+    safe_limit = max(1, min(int(limit), 100))
+    escaped = _escape_like(prefix)
     candidates = conn.execute(
-        "SELECT query, count FROM queries WHERE query LIKE ? ORDER BY count DESC LIMIT 200",
-        (f"{prefix}%",),
+        "SELECT query, count FROM queries WHERE query LIKE ? ESCAPE '\\' ORDER BY count DESC LIMIT 200",
+        (f"{escaped}%",),
     ).fetchall()
 
     if not candidates:
@@ -97,7 +105,7 @@ def get_suggestions_trending(prefix: str, limit: int = 10) -> list[dict]:
         scored.append({"query": q, "count": row["count"], "score": round(score, 4)})
 
     scored.sort(key=lambda x: x["score"], reverse=True)
-    return scored[:limit]
+    return scored[:safe_limit]
 
 
 def bulk_increment(updates: dict[str, int]):
