@@ -1,0 +1,57 @@
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from batch_writer import BatchWriter
+from cache import ConsistentHashCache
+
+
+def test_consistent_hash_cache_honors_vnodes_and_ttl_zero():
+    with pytest.raises(ValueError, match="num_nodes"):
+        ConsistentHashCache(num_nodes=0)
+    with pytest.raises(ValueError, match="vnodes"):
+        ConsistentHashCache(vnodes=0)
+
+    c = ConsistentHashCache(num_nodes=2, vnodes=10, ttl=60)
+    assert len(c._sorted_keys) == 20
+
+    c.set("basic:python", ["python"], ttl=0)
+    assert c.get("basic:python") is None
+
+    c.set("basic:rust", ["rust"], ttl=60)
+    assert c.get("basic:rust") == ["rust"]
+    c.invalidate_for_query("basic:rust")
+    assert c.get("basic:rust") is None
+
+
+def test_batch_writer_preserves_buffer_on_flush_error_and_stops_cleanly():
+    with pytest.raises(ValueError, match="batch_size"):
+        BatchWriter(lambda d: None, batch_size=0)
+
+    attempts = 0
+    flushed = []
+
+    def flaky_flush(batch):
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            raise RuntimeError("transient db failure")
+        flushed.append(batch)
+
+    writer = BatchWriter(flaky_flush, batch_size=2, flush_interval=60.0)
+    try:
+        writer.add("  ")
+        assert writer.stats()["total_searches_received"] == 0
+
+        writer.add("redis")
+        with pytest.raises(RuntimeError, match="transient db failure"):
+            writer.add("raft")
+
+        # Failed batch must remain buffered and flush on retry
+        writer.flush()
+        assert flushed == [{"redis": 1, "raft": 1}]
+    finally:
+        writer.stop()
