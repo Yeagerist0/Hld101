@@ -103,6 +103,8 @@ async def search(body: SearchBody):
     Count increment is deferred to batch writer (non-blocking).
     """
     query = body.query.strip().lower()
+    if len(query) > 200:
+        raise HTTPException(status_code=400, detail="query must not exceed 200 characters")
     if query:
         batch_writer.add(query)
     return {"message": "Searched", "query": query}
@@ -116,6 +118,8 @@ async def trending():
 @app.get("/cache/debug")
 async def cache_debug(prefix: str = Query(...), mode: str = Query(default="trending")):
     """Show which cache node owns this prefix and whether it's a hit or miss."""
+    if mode not in ("basic", "trending"):
+        raise HTTPException(status_code=400, detail="mode must be 'basic' or 'trending'")
     cache_key = f"{mode}:{prefix.strip().lower()}"
     return cache.debug(cache_key)
 
