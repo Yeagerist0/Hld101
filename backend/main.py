@@ -1,7 +1,7 @@
 import time
 from pathlib import Path
 
-from fastapi import FastAPI, Query
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel
@@ -10,6 +10,7 @@ from database import (
     add_recent_searches,
     bulk_increment,
     get_query_count,
+    get_suggestions_basic,
     get_suggestions_trending,
     get_trending_global,
     init_db,
@@ -18,7 +19,12 @@ from cache import ConsistentHashCache
 from batch_writer import BatchWriter
 
 app = FastAPI(title="Search Typeahead System", version="1.0.0")
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:8000", "http://127.0.0.1:8000"],
+    allow_methods=["GET", "POST"],
+    allow_headers=["Content-Type"],
+)
 
 FRONTEND = Path(__file__).parent.parent / "frontend" / "index.html"
 
@@ -63,6 +69,8 @@ async def suggest(q: str = Query(default=""), mode: str = Query(default="trendin
     Check cache first (consistent-hash node lookup).
     On miss, query DB with trending-aware scoring and populate cache.
     """
+    if mode not in ("basic", "trending"):
+        raise HTTPException(status_code=400, detail="mode must be 'basic' or 'trending'")
     prefix = q.strip().lower()
     if not prefix:
         return {"suggestions": [], "source": "none"}
