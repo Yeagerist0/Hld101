@@ -50,6 +50,17 @@ def test_suggest_supports_basic_mode_and_rejects_invalid_mode(tmp_path, monkeypa
         with pytest.raises(HTTPException) as exc:
             asyncio.run(main.suggest(q="binary", mode="invalid"))
         assert exc.value.status_code == 400
+
+        with pytest.raises(HTTPException) as exc2:
+            asyncio.run(main.search(main.SearchBody(query="x" * 201)))
+        assert exc2.value.status_code == 400
+
+        with pytest.raises(HTTPException) as exc3:
+            asyncio.run(main.cache_debug(prefix="bin", mode="invalid"))
+        assert exc3.value.status_code == 400
+
+        database.bulk_increment({"": 5, "skip-zero": 0})
+        assert len(database.get_trending_global(limit=0)) >= 1
     finally:
         if hasattr(database._local, "conn"):
             database._local.conn.close()
