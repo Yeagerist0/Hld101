@@ -112,21 +112,26 @@ def bulk_increment(updates: dict[str, int]):
     """Batch upsert: increment counts for multiple queries atomically."""
     conn = get_conn()
     for query, delta in updates.items():
+        if not isinstance(query, str) or not query.strip() or delta <= 0:
+            continue
         conn.execute(
             "INSERT INTO queries (query, count) VALUES (?, ?) "
             "ON CONFLICT(query) DO UPDATE SET count = count + ?",
-            (query, delta, delta),
+            (query.strip().lower(), int(delta), int(delta)),
         )
     conn.commit()
 
 
 def add_recent_searches(queries: list[str]):
     """Record recent search events (used for recency scoring)."""
+    cleaned = [q.strip().lower() for q in queries if isinstance(q, str) and q.strip()]
+    if not cleaned:
+        return
     conn = get_conn()
     now = time.time()
     conn.executemany(
         "INSERT INTO recent_searches (query, searched_at) VALUES (?, ?)",
-        [(q, now) for q in queries],
+        [(q, now) for q in cleaned],
     )
     # Prune entries older than 24h
     conn.execute("DELETE FROM recent_searches WHERE searched_at < ?", (now - 86400,))
@@ -135,6 +140,7 @@ def add_recent_searches(queries: list[str]):
 
 def get_trending_global(limit: int = 10) -> list[dict]:
     """Trending queries ranked by recency-weighted score (last 24h)."""
+    safe_limit = max(1, min(int(limit), 100))
     conn = get_conn()
     now = time.time()
     HALF_LIFE = 6 * 3600
@@ -148,7 +154,7 @@ def get_trending_global(limit: int = 10) -> list[dict]:
 
     if not recent:
         rows = conn.execute(
-            "SELECT query, count FROM queries ORDER BY count DESC LIMIT ?", (limit,)
+            "SELECT query, count FROM queries ORDER BY count DESC LIMIT ?", (safe_limit,)
         ).fetchall()
         return [{"query": r["query"], "count": r["count"]} for r in rows]
 
@@ -158,5 +164,5 @@ def get_trending_global(limit: int = 10) -> list[dict]:
             -(now - r["searched_at"]) / HALF_LIFE
         )
 
-    top = sorted(scores.items(), key=lambda x: x[1], reverse=True)[:limit]
+    top = sorted(scores.items(), key=lambda x: x[1], reverse=True)[:safe_limit]
     return [{"query": q, "score": round(s, 3)} for q, s in top]
