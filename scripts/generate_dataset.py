@@ -237,49 +237,50 @@ def generate_queries() -> list[tuple[str, int]]:
 def main():
     os.makedirs(DB_PATH.parent, exist_ok=True)
     conn = sqlite3.connect(str(DB_PATH))
-    conn.execute("PRAGMA journal_mode=WAL")
-    conn.execute("""
-        CREATE TABLE IF NOT EXISTS queries (
-            query TEXT PRIMARY KEY,
-            count INTEGER DEFAULT 1
-        )
-    """)
-    conn.execute("CREATE INDEX IF NOT EXISTS idx_query ON queries(query)")
-    conn.execute("""
-        CREATE TABLE IF NOT EXISTS recent_searches (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            query TEXT NOT NULL,
-            searched_at REAL NOT NULL
-        )
-    """)
-    conn.execute("CREATE INDEX IF NOT EXISTS idx_rs_query ON recent_searches(query)")
-    conn.execute("CREATE INDEX IF NOT EXISTS idx_rs_time ON recent_searches(searched_at)")
-    conn.commit()
-
-    existing = conn.execute("SELECT COUNT(*) FROM queries").fetchone()[0]
-    if existing > 0:
-        print(f"Database already has {existing:,} queries. Skipping generation.")
-        print("Delete data/typeahead.db to regenerate.")
-        conn.close()
-        return
-
-    print("Generating dataset...")
-    queries = generate_queries()
-    print(f"  Generated {len(queries):,} unique queries.")
-
-    BATCH = 5000
-    for i in range(0, len(queries), BATCH):
-        batch = queries[i: i + BATCH]
-        conn.executemany(
-            "INSERT OR IGNORE INTO queries (query, count) VALUES (?, ?)", batch
-        )
+    try:
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS queries (
+                query TEXT PRIMARY KEY,
+                count INTEGER DEFAULT 1
+            )
+        """)
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_query ON queries(query)")
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS recent_searches (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                query TEXT NOT NULL,
+                searched_at REAL NOT NULL
+            )
+        """)
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_rs_query ON recent_searches(query)")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_rs_time ON recent_searches(searched_at)")
         conn.commit()
-        pct = min(100, int((i + BATCH) / len(queries) * 100))
-        print(f"  Inserted {min(i + BATCH, len(queries)):,}/{len(queries):,} ({pct}%)", end="\r")
 
-    final_count = conn.execute("SELECT COUNT(*) FROM queries").fetchone()[0]
-    print(f"\nDone. {final_count:,} queries in database.")
-    conn.close()
+        existing = conn.execute("SELECT COUNT(*) FROM queries").fetchone()[0]
+        if existing > 0:
+            print(f"Database already has {existing:,} queries. Skipping generation.")
+            print("Delete data/typeahead.db to regenerate.")
+            return
+
+        print("Generating dataset...")
+        queries = generate_queries()
+        print(f"  Generated {len(queries):,} unique queries.")
+
+        BATCH = 5000
+        for i in range(0, len(queries), BATCH):
+            batch = queries[i: i + BATCH]
+            conn.executemany(
+                "INSERT OR IGNORE INTO queries (query, count) VALUES (?, ?)", batch
+            )
+            conn.commit()
+            pct = min(100, int((i + BATCH) / len(queries) * 100))
+            print(f"  Inserted {min(i + BATCH, len(queries)):,}/{len(queries):,} ({pct}%)", end="\r")
+
+        final_count = conn.execute("SELECT COUNT(*) FROM queries").fetchone()[0]
+        print(f"\nDone. {final_count:,} queries in database.")
+    finally:
+        conn.close()
 
 
 if __name__ == "__main__":
