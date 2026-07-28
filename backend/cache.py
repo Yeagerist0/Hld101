@@ -48,6 +48,20 @@ class ConsistentHashCache:
     def _hash(self, key: str) -> int:
         return int(hashlib.md5(key.encode()).hexdigest(), 16)
 
+    def add_node(self, node_id: str) -> None:
+        with self._lock:
+            if node_id not in self._nodes:
+                self._add_node(node_id)
+
+    def remove_node(self, node_id: str) -> bool:
+        with self._lock:
+            if node_id not in self._nodes or len(self._nodes) <= 1:
+                return False
+            del self._nodes[node_id]
+            self._ring = {h: nid for h, nid in self._ring.items() if nid != node_id}
+            self._sorted_keys = sorted(self._ring.keys())
+            return True
+
     def _add_node(self, node_id: str):
         self._nodes[node_id] = _Node(node_id)
         for i in range(self._vnodes):
