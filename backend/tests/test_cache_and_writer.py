@@ -55,3 +55,14 @@ def test_batch_writer_preserves_buffer_on_flush_error_and_stops_cleanly():
         assert flushed == [{"redis": 1, "raft": 1}]
     finally:
         writer.stop()
+
+
+def test_cache_add_and_remove_node():
+    from cache import ConsistentHashCache
+    c = ConsistentHashCache(num_nodes=2, vnodes=20, ttl=60)
+    c.add_node("cache_node_2")
+    assert len(c.stats()) == 3
+    assert c.remove_node("cache_node_2") is True
+    assert len(c.stats()) == 2
+    assert c.remove_node("cache_node_0") is True
+    assert c.remove_node("cache_node_1") is False
