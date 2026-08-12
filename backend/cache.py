@@ -21,6 +21,7 @@ class _Node:
         self.store: dict[str, tuple[Any, float]] = {}  # key -> (value, expires_at)
         self.hits = 0
         self.misses = 0
+        self.evictions = 0
 
 
 class ConsistentHashCache:
@@ -86,6 +87,7 @@ class ConsistentHashCache:
                 node.misses += 1
                 if entry:
                     del node.store[key]
+                    node.evictions += 1
                 return None
             node.hits += 1
             return entry[0]
@@ -142,6 +144,7 @@ class ConsistentHashCache:
                     "hits": node.hits,
                     "misses": node.misses,
                     "hit_rate": round(node.hits / total, 3) if total else 0.0,
+                    "evictions": node.evictions,
                     "live_cached_keys": live_keys,
                 }
             return result
