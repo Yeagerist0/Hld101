@@ -133,6 +133,18 @@ class ConsistentHashCache:
                 "ring_hash": self._hash(prefix),
             }
 
+    def purge_expired(self) -> int:
+        removed = 0
+        now = time.time()
+        with self._lock:
+            for node in self._nodes.values():
+                dead = [k for k, (_, exp) in node.store.items() if exp < now]
+                for k in dead:
+                    del node.store[k]
+                node.evictions += len(dead)
+                removed += len(dead)
+        return removed
+
     def stats(self) -> dict:
         with self._lock:
             result = {}
