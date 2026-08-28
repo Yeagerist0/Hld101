@@ -66,3 +66,13 @@ def test_cache_add_and_remove_node():
     assert len(c.stats()) == 2
     assert c.remove_node("cache_node_0") is True
     assert c.remove_node("cache_node_1") is False
+
+
+def test_cache_evictions_and_purge():
+    import time
+    from cache import ConsistentHashCache
+    c = ConsistentHashCache(num_nodes=2, vnodes=10, ttl=1)
+    c.set("k1", [1], ttl=0)
+    time.sleep(0.02)
+    assert c.purge_expired() == 1
+    assert sum(v["evictions"] for v in c.stats().values()) == 1
