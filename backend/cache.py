@@ -25,7 +25,7 @@ class _Node:
 
 
 class ConsistentHashCache:
-    def __init__(self, num_nodes: int = 3, vnodes: int = 150, ttl: int = 300):
+    def __init__(self, num_nodes: int = 3, vnodes: int = 150, ttl: int = 300, max_items_per_node: int = 1000):
         if num_nodes <= 0:
             raise ValueError(f"num_nodes must be positive, got {num_nodes}")
         if vnodes <= 0:
@@ -34,6 +34,7 @@ class ConsistentHashCache:
             raise ValueError(f"ttl must be non-negative, got {ttl}")
         self._vnodes = vnodes
         self._ttl = ttl
+        self._max_items = max(1, int(max_items_per_node))
         self._ring: dict[int, str] = {}
         self._sorted_keys: list[int] = []
         self._nodes: dict[str, _Node] = {}
@@ -96,6 +97,10 @@ class ConsistentHashCache:
         effective_ttl = self._ttl if ttl is None else max(0, ttl)
         with self._lock:
             node = self._nodes[self._get_node_id(key)]
+            if key not in node.store and len(node.store) >= self._max_items:
+                oldest = next(iter(node.store))
+                del node.store[oldest]
+                node.evictions += 1
             node.store[key] = (value, time.time() + effective_ttl)
 
     def delete(self, key: str):
