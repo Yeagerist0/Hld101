@@ -76,3 +76,12 @@ def test_cache_evictions_and_purge():
     time.sleep(0.02)
     assert c.purge_expired() == 1
     assert sum(v["evictions"] for v in c.stats().values()) == 1
+
+
+def test_cache_node_capacity_eviction():
+    from cache import ConsistentHashCache
+    c = ConsistentHashCache(num_nodes=1, vnodes=5, max_items_per_node=2)
+    c.set("a", 1)
+    c.set("b", 2)
+    c.set("c", 3)
+    assert c.get("a") is None and c.get("c") == 3
