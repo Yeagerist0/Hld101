@@ -134,6 +134,11 @@ async def cache_ring():
         }
 
 
+@app.get("/healthz")
+async def healthz():
+    return {"status": "ok", "nodes": len(cache.stats()), "queries": get_query_count()}
+
+
 @app.get("/stats")
 async def stats():
     return {
