@@ -72,6 +72,8 @@ async def suggest(q: str = Query(default=""), mode: str = Query(default="trendin
     if mode not in ("basic", "trending"):
         raise HTTPException(status_code=400, detail="mode must be 'basic' or 'trending'")
     prefix = q.strip().lower()
+    if len(prefix) > 100:
+        raise HTTPException(status_code=400, detail="prefix must not exceed 100 characters")
     if not prefix:
         return {"suggestions": [], "source": "none"}
 
@@ -120,7 +122,10 @@ async def cache_debug(prefix: str = Query(...), mode: str = Query(default="trend
     """Show which cache node owns this prefix and whether it's a hit or miss."""
     if mode not in ("basic", "trending"):
         raise HTTPException(status_code=400, detail="mode must be 'basic' or 'trending'")
-    cache_key = f"{mode}:{prefix.strip().lower()}"
+    clean = prefix.strip().lower()
+    if not clean or len(clean) > 100:
+        raise HTTPException(status_code=400, detail="prefix must be 1..100 characters")
+    cache_key = f"{mode}:{clean}"
     return cache.debug(cache_key)
 
 
