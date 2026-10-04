@@ -49,7 +49,7 @@ class BatchWriter:
         self._thread.start()
 
     def add(self, query: str):
-        normalized = query.strip() if isinstance(query, str) else ""
+        normalized = " ".join(query.strip().lower().split()) if isinstance(query, str) else ""
         if not normalized:
             return
         with self._lock:
