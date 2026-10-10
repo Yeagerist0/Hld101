@@ -85,3 +85,13 @@ def test_cache_node_capacity_eviction():
     c.set("b", 2)
     c.set("c", 3)
     assert c.get("a") is None and c.get("c") == 3
+
+
+def test_batch_writer_normalizes_whitespace_and_case():
+    from batch_writer import BatchWriter
+    flushed = []
+    bw = BatchWriter(flush_fn=lambda u: flushed.append(dict(u)), batch_size=10, flush_interval=60.0)
+    bw.add("  System   Design ")
+    bw.add("system design")
+    bw.stop()
+    assert flushed == [{"system design": 2}]
