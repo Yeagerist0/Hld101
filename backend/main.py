@@ -63,12 +63,14 @@ async def get_css():
 
 
 @app.get("/suggest")
-async def suggest(q: str = Query(default=""), mode: str = Query(default="trending")):
+async def suggest(q: str = Query(default=""), mode: str = Query(default="trending"), limit: int = Query(default=10, ge=1, le=50)):
     """
     Return up to 10 suggestions for the given prefix.
     Check cache first (consistent-hash node lookup).
     On miss, query DB with trending-aware scoring and populate cache.
     """
+    limit_val = limit.default if hasattr(limit, "default") else limit
+    limit_val = max(1, min(int(limit_val), 50))
     if mode not in ("basic", "trending"):
         raise HTTPException(status_code=400, detail="mode must be 'basic' or 'trending'")
     prefix = q.strip().lower()
@@ -77,16 +79,16 @@ async def suggest(q: str = Query(default=""), mode: str = Query(default="trendin
     if not prefix:
         return {"suggestions": [], "source": "none"}
 
-    cache_key = f"{mode}:{prefix}"
+    cache_key = f"{mode}:{prefix}" if limit_val == 10 else f"{mode}:{limit_val}:{prefix}"
     cached = cache.get(cache_key)
     if cached is not None:
         return {"suggestions": cached, "source": "cache"}
 
     t0 = time.perf_counter()
     if mode == "basic":
-        results = get_suggestions_basic(prefix)
+        results = get_suggestions_basic(prefix, limit=limit_val)
     else:
-        results = get_suggestions_trending(prefix)
+        results = get_suggestions_trending(prefix, limit=limit_val)
     latency_ms = round((time.perf_counter() - t0) * 1000, 2)
 
     cache.set(cache_key, results)
