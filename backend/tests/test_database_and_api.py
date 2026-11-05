@@ -66,3 +66,14 @@ def test_suggest_supports_basic_mode_and_rejects_invalid_mode(tmp_path, monkeypa
             database._local.conn.close()
             delattr(database._local, "conn")
         main.batch_writer.stop()
+
+
+def test_healthz_and_prefix_length_guard():
+    import asyncio, pytest
+    from fastapi import HTTPException
+    import main
+    h = asyncio.run(main.healthz())
+    assert h["status"] == "ok" and h["nodes"] == 3
+    with pytest.raises(HTTPException) as ei:
+        asyncio.run(main.suggest(q="x" * 101, mode="basic"))
+    assert ei.value.status_code == 400
