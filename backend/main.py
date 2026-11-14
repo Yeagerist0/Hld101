@@ -41,8 +41,9 @@ def _on_flush(updates: dict[str, int]):
     bulk_increment(updates)
     add_recent_searches(list(updates.keys()))
     for query in updates:
-        cache.invalidate_for_query(f"basic:{query}")
-        cache.invalidate_for_query(f"trending:{query}")
+        for lim in (10, 5, 20):
+            cache.invalidate_for_query(f"basic:{lim}:{query}")
+            cache.invalidate_for_query(f"trending:{lim}:{query}")
 
 
 batch_writer = BatchWriter(flush_fn=_on_flush, batch_size=50, flush_interval=10.0)
