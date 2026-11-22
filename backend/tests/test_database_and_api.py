@@ -77,3 +77,9 @@ def test_healthz_and_prefix_length_guard():
     with pytest.raises(HTTPException) as ei:
         asyncio.run(main.suggest(q="x" * 101, mode="basic"))
     assert ei.value.status_code == 400
+
+
+def test_bulk_increment_ignores_nonpositive_deltas(tmp_path):
+    import database
+    database.bulk_increment({"safe_test_key": 0, "  ": 5, "neg_key": -2})
+    assert database.get_suggestions_basic("safe_test_key") == []
