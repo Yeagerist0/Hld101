@@ -95,7 +95,10 @@ class BatchWriter:
         self._stop.set()
         if self._thread.is_alive():
             self._thread.join(timeout=2.0)
-        self.flush()
+        try:
+            self.flush()
+        except Exception:
+            pass
 
     def stats(self) -> dict:
         with self._lock:
