@@ -201,3 +201,11 @@ typeahead/
 │   └── typeahead.db      # SQLite database (created at runtime)
 └── requirements.txt
 ```
+
+## Endpoints & Tests
+- `/healthz` for cache node and query readiness
+- `/suggest?q=<prefix>&mode=trending|basic&limit=10` with per-node capacity bounds
+
+```bash
+pytest -q backend/tests
+```
